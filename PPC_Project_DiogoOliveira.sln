@@ -1,9 +1,18 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
-VisualStudioVersion = 17.14.37301.10 d17.14
+VisualStudioVersion = 17.14.37301.10
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PPC_Project_DiogoOliveira", "PPC_Project_DiogoOliveira\PPC_Project_DiogoOliveira.csproj", "{58F7F6CB-17D5-42FD-A97B-23A53F020C8B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PPC_Project_DiogoOliveira.Server", "PPC_Project_DiogoOliveira.Server\PPC_Project_DiogoOliveira.Server.csproj", "{4E260B56-72D0-4F80-AA63-A77C0FED1A42}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PPC_Project_DiogoOliveira.Client", "PPC_Project_DiogoOliveira.Client\PPC_Project_DiogoOliveira.Client.csproj", "{043A88E2-8FBA-4CF3-B67E-0E2D3A416FA2}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution Items", "{8EC462FD-D22E-90A8-E5CE-7E832BA40C5D}"
+	ProjectSection(SolutionItems) = preProject
+		docker-compose.yml = docker-compose.yml
+	EndProjectSection
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -15,6 +24,14 @@ Global
 		{58F7F6CB-17D5-42FD-A97B-23A53F020C8B}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{58F7F6CB-17D5-42FD-A97B-23A53F020C8B}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{58F7F6CB-17D5-42FD-A97B-23A53F020C8B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{4E260B56-72D0-4F80-AA63-A77C0FED1A42}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4E260B56-72D0-4F80-AA63-A77C0FED1A42}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4E260B56-72D0-4F80-AA63-A77C0FED1A42}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4E260B56-72D0-4F80-AA63-A77C0FED1A42}.Release|Any CPU.Build.0 = Release|Any CPU
+		{043A88E2-8FBA-4CF3-B67E-0E2D3A416FA2}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{043A88E2-8FBA-4CF3-B67E-0E2D3A416FA2}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{043A88E2-8FBA-4CF3-B67E-0E2D3A416FA2}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{043A88E2-8FBA-4CF3-B67E-0E2D3A416FA2}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
