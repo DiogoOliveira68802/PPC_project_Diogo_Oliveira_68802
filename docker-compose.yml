@@ -1,19 +1,42 @@
-﻿PPC_Project_DiogoOliveira/
-│
-├── PPC_Project_DiogoOliveira.sln
-│
-├── PPC_Project_DiogoOliveira/
-│   ├── Program.cs
-│   └── PPC_Project_DiogoOliveira.csproj
-│
-├── PPC_Project_DiogoOliveira.Server/
-│   ├── Program.cs
-│   ├── Dockerfile
-│   └── PPC_Project_DiogoOliveira.Server.csproj
-│
-├── PPC_Project_DiogoOliveira.Client/
-│   ├── Program.cs
-│   ├── Dockerfile
-│   └── PPC_Project_DiogoOliveira.Client.csproj
-│
-└── docker-compose.yml
+﻿
+services:
+
+  server:
+    build:
+      context: ./PPC_Project_DiogoOliveira.Server
+      dockerfile: Dockerfile
+    ports:
+      - "5000:5000"
+
+  client1:
+    build:
+      context: ./PPC_Project_DiogoOliveira.Client
+      dockerfile: Dockerfile
+    environment:
+      SERVER_URL: http://server:5000
+      CLIENT_ID: "1"
+      MESSAGE_COUNT: "5"
+    depends_on:
+      - server
+
+  client2:
+    build:
+      context: ./PPC_Project_DiogoOliveira.Client
+      dockerfile: Dockerfile
+    environment:
+      SERVER_URL: http://server:5000
+      CLIENT_ID: "2"
+      MESSAGE_COUNT: "5"
+    depends_on:
+      - server
+
+  client3:
+    build:
+      context: ./PPC_Project_DiogoOliveira.Client
+      dockerfile: Dockerfile
+    environment:
+      SERVER_URL: http://server:5000
+      CLIENT_ID: "3"
+      MESSAGE_COUNT: "5"
+    depends_on:
+      - server
