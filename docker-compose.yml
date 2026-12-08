@@ -15,7 +15,11 @@ services:
     environment:
       SERVER_URL: http://server:5000
       CLIENT_ID: "1"
-      MESSAGE_COUNT: "5"
+      MESSAGE_COUNT: "2"
+      WORK: "50000"
+      P: "0.75"
+      THREADS: "4"
+      MODE: "parallel"
     depends_on:
       - server
 
@@ -26,7 +30,11 @@ services:
     environment:
       SERVER_URL: http://server:5000
       CLIENT_ID: "2"
-      MESSAGE_COUNT: "5"
+      MESSAGE_COUNT: "2"
+      WORK: "50000"
+      P: "0.75"
+      THREADS: "4"
+      MODE: "parallel"
     depends_on:
       - server
 
@@ -37,6 +45,10 @@ services:
     environment:
       SERVER_URL: http://server:5000
       CLIENT_ID: "3"
-      MESSAGE_COUNT: "5"
+      MESSAGE_COUNT: "2"
+      WORK: "50000"
+      P: "0.75"
+      THREADS: "4"
+      MODE: "parallel"
     depends_on:
       - server
