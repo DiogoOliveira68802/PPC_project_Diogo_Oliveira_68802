@@ -7,6 +7,10 @@ services:
       dockerfile: Dockerfile
     ports:
       - "5000:5000"
+    environment:
+      RESULTS_PATH: /results/results.csv
+    volumes:
+      - ./results:/results
 
   client1:
     build:
@@ -20,6 +24,7 @@ services:
       P: "0.75"
       THREADS: "4"
       MODE: "parallel"
+      RUN_ID: "baseline-20261208-01"
     depends_on:
       - server
 
@@ -35,6 +40,7 @@ services:
       P: "0.75"
       THREADS: "4"
       MODE: "parallel"
+      RUN_ID: "baseline-20261208-01"
     depends_on:
       - server
 
@@ -50,5 +56,7 @@ services:
       P: "0.75"
       THREADS: "4"
       MODE: "parallel"
+      RUN_ID: "baseline-20261208-01"
     depends_on:
       - server
+    
