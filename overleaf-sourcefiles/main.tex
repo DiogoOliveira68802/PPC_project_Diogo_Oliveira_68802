@@ -1,0 +1,253 @@
+%% Final PPC empirical-study report.
+%% Based on the ACM acmart class supplied in the Moodle proposal package.
+%% The one-page proposal instructions from that package do not apply to this final paper.
+\documentclass[sigplan]{acmart}
+\settopmatter{printacmref=false}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+\pagestyle{plain}
+
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{url}
+
+\begin{document}
+
+\fancypagestyle{cleanpages}{%
+  \fancyhf{}%
+  \fancyfoot[C]{\thepage}%
+  \renewcommand{\headrulewidth}{0pt}%
+  \renewcommand{\footrulewidth}{0pt}%
+}
+
+\title{The Effect of Parallelizable Work and Thread Count on a Chat-Style Backend: An Experimental Study}
+
+\author{Diogo Oliveira}
+\affiliation{%
+  \institution{Programação Paralela e Concorrente\\
+  Mestrado em Engenharia Informática\\
+  Faculdade de Ciências, Universidade de Lisboa}
+  \country{Portugal}}
+\email{fc68802@alunos.ciencias.ulisboa.pt}
+
+\begin{abstract}
+This paper experimentally studies how the fraction of parallelizable work and the maximum number of worker threads affect processing time in a simplified chat-style backend. A C\# / ASP.NET Core service executes a fixed CPU-bound workload in sequential or parallel mode, with the parallelizable fraction varied across four values and the thread limit varied across four values. Across five repetitions per configuration, the fastest tested setting (90\% parallelizable work and eight threads) achieved a mean server-side processing time of 5.336~ms, corresponding to a speedup of 3.91\texttimes{} over the sequential baseline. The results show that adding threads is not sufficient by itself: the benefit depends strongly on how much of the workload can be parallelized and on the overhead introduced by parallel execution.
+\end{abstract}
+
+\maketitle
+\pagestyle{cleanpages}
+\thispagestyle{cleanpages}
+
+\section{Introduction}
+Chat-style applications receive messages from clients and execute backend operations before returning a response. These operations may include validation, transformation, filtering, or other CPU-intensive tasks. When many independent units of work are available, parallel execution can reduce processing time. However, parallel execution also introduces scheduling, partitioning, synchronization, and coordination costs. Consequently, increasing the number of threads does not guarantee a proportional performance improvement.
+
+This study isolates two factors that influence this trade-off: the fraction of the total computation that can be parallelized, denoted by $P$, and the maximum number of threads, denoted by $T$. The experiment uses a simplified message-processing backend so that the computational workload can be controlled while retaining a request/response application structure.
+
+\textbf{Motivation.} A common performance intuition is that more threads should make a backend faster. That intuition overlooks the sequential fraction of a task and the cost of coordinating parallel work. Understanding when parallelism helps is useful when deciding whether to parallelize a backend operation and what degree of parallelism to configure. The study therefore measures the impact of $P$ and $T$ rather than assuming that a larger thread count is always beneficial.
+
+\textbf{Research questions.}
+\begin{itemize}
+  \item \textbf{RQ1:} How does the parallelizable-work fraction affect the processing-time speedup of a fixed workload in a chat-style backend?
+  \item \textbf{RQ2:} How does changing the maximum thread count affect processing time and efficiency for different values of the parallelizable-work fraction?
+\end{itemize}
+
+The hypothesis is that higher values of $P$ will allow larger speedups as $T$ increases, while low values of $P$ will expose the sequential portion and the overhead of parallel execution. The experiment does not vary the number of simultaneously active clients; conclusions about concurrent-client load are therefore outside its scope.
+
+The remainder of the paper is organized as follows. Section~\ref{sec:background} introduces the performance model and metrics. Section~\ref{sec:related} discusses related work. Section~\ref{sec:method} describes the implementation and experimental setup. Section~\ref{sec:results} presents the measurements and statistical analysis. Section~\ref{sec:discussion} interprets the results, Section~\ref{sec:validity} discusses threats to validity, and Section~\ref{sec:conclusion} concludes the study.
+
+\section{Background and Performance Metrics}\label{sec:background}
+Amdahl's law models the speedup that can be obtained when a fraction of a fixed workload is parallelizable. If $P$ is the parallelizable fraction and $T$ is the number of processing units, the ideal speedup is
+\begin{equation}
+  S_{A}(P,T)=\frac{1}{(1-P)+P/T}.
+  \label{eq:amdahl}
+\end{equation}
+The sequential fraction, $1-P$, places an upper bound on the speedup even when the parallelizable portion is distributed across many processing units~\cite{amdahl1967validity}. Amdahl's model is relevant here because the experiment keeps the total computational workload fixed while varying $P$ and $T$.
+
+Gustafson's analysis considers a different perspective in which the problem size may grow with the number of processors~\cite{gustafson1988reevaluating}. This study does not use a scaled-workload design: it keeps the total work constant to make the effect of the parallelizable fraction and thread limit easier to compare. Multicore performance also depends on the hardware resources available and the relationship between software parallelism and the processor architecture~\cite{hill2008amdahl}.
+
+Three metrics are used. Let $t_s$ be the mean time of the sequential baseline and $t_p(P,T)$ the mean processing time for a parallel configuration. Speedup is
+\begin{equation}
+  S(P,T)=\frac{t_s}{t_p(P,T)},
+\end{equation}
+and parallel efficiency is
+\begin{equation}
+  E(P,T)=\frac{S(P,T)}{T}\times 100\%.
+\end{equation}
+A speedup above one indicates that the parallel configuration is faster than the sequential baseline. Efficiency describes speedup relative to the configured thread count; it is not a direct measurement of CPU utilization.
+
+\section{Related Work}\label{sec:related}
+Amdahl introduced the classic fixed-workload model that relates the sequential fraction of a program to the maximum speedup available through parallel execution~\cite{amdahl1967validity}. The model motivates the design of this experiment: total work is held constant and the parallelizable fraction is varied. Gustafson later emphasized the potential of parallel systems when problem size scales with available processing resources~\cite{gustafson1988reevaluating}. That perspective complements Amdahl's law but describes a different workload assumption from the fixed-workload comparison performed here.
+
+Hill and Marty revisit Amdahl's law in the context of multicore processors and discuss the relationship between parallel software and the resources that can be supported by a chip~\cite{hill2008amdahl}. Their analysis reinforces that the number of software threads should not be interpreted as an unlimited source of computing capacity. In practical implementations, parallel algorithms must also be structured so that independent work can be partitioned and efficiently scheduled. McCool, Reinders, and Robison describe patterns for designing composable and scalable parallel programs across different programming models~\cite{mccool2012structured}.
+
+The implementation in this study uses the .NET Task Parallel Library (TPL). Microsoft's documentation describes TPL as providing task scheduling, work partitioning, and thread-pool management for parallel applications~\cite{microsoftTPL}. The same documentation warns that parallelizing a loop may make it slower when the loop body is too small, because the parallelization overhead can exceed the computation saved~\cite{microsoftPitfalls}. Microsoft's guidance for small loop bodies further identifies data partitioning and delegate invocation as sources of overhead~\cite{microsoftSmallLoops}.
+
+These sources establish the theoretical limit imposed by sequential work and the practical overheads of parallel scheduling. The contribution of this project is a small, reproducible, application-shaped experiment that varies $P$ and $T$ under a fixed synthetic CPU workload and reports measured server-side processing time, speedup, and efficiency on one consumer laptop. It is not intended to represent a production chat platform or a full multi-client load test.
+
+\section{Methodology}\label{sec:method}
+\subsection{Application and implementation}
+The system is a simplified chat-style backend implemented in C\# using an ASP.NET Core minimal API. Console clients send HTTP POST requests containing messages. Each request triggers a deterministic CPU-bound computation in a \texttt{ComputeUnit}. The processing logic exposes a sequential implementation and a parallel implementation. The parallel implementation uses \texttt{Parallel.For} with a maximum degree of parallelism corresponding to $T$. A checksum is returned with the processing duration so that the computation produces a verifiable result rather than being an empty loop.
+
+The application is divided into a server project and a console-client project, and the experiment is run through Docker Compose. The server records measurements in CSV form, including run identifiers, client identifiers, execution mode, workload parameters, processing time, and checksum. The project targets .NET 9 (\texttt{net9.0}). The available run record identifies a 64-bit operating system but does not preserve the exact operating-system build or .NET patch version.
+
+\subsection{Variables and configurations}
+The independent variables are the parallelizable-work fraction $P$ and the maximum thread count $T$. The tested values are
+\[
+ P\in\{0.25,0.50,0.75,0.90\},\qquad T\in\{1,2,4,8\}.
+\]
+The total computational workload was fixed at $W=50{,}000$ work units for all configurations. The sequential portion represents $(1-P)W$ and the parallelizable portion represents $PW$. This design aims to isolate the effect of changing the work split without intentionally changing the total workload.
+
+A separate sequential implementation provides the baseline. The experiment contains one sequential baseline configuration and sixteen parallel configurations (four values of $P$ multiplied by four values of $T$). Each configuration was executed five times. Each repetition contains ten measured messages, and two warm-up messages were issued for each configuration before its measurements. This results in 85 measured repetitions, 850 measured messages, and 34 warm-up messages, for 884 CSV records in the experiment batch.
+
+The client sends the ten messages within each repetition sequentially, waiting for each response before sending the next. Therefore, these measurements compare the processing cost of each configuration; they do not constitute a controlled concurrent-client throughput experiment. A separate three-client run was used as a functional Docker integration check, not as part of the measured configuration matrix.
+
+\subsection{Experimental environment and measurement}
+The experiments were conducted on a laptop with an Intel Core i7-1165G7 processor (four physical cores and eight hardware threads), 16~GB of RAM, and integrated Intel Iris Xe graphics. The machine runs a 64-bit operating system. The application was executed using Docker Compose. The exact OS build, .NET runtime patch, Docker version, and container CPU/memory limits were not retained in the available experiment summary and should be recorded in a subsequent rerun.
+
+The server reports a processing-time value in milliseconds for the computation associated with each request. The reported measure is server-side processing time, not end-to-end client latency: it does not represent the complete delay experienced by a user, including client-side waiting and network transit. No CPU-utilization or memory-utilization measurements were collected.
+
+\subsection{Statistical analysis}
+For each configuration, the five repetition-level means were summarized by their mean and sample standard deviation. Each repetition-level mean represents the average processing time of the ten measured messages in that repetition; thus, the statistical sample is five run-level means per configuration, not fifty independent message observations. To compare each parallel configuration with the sequential baseline, two-sided Welch independent-samples $t$-tests were computed from the five run-level means in each group ($n=5$ per group). Holm's procedure was used to adjust the sixteen $p$-values for multiple comparisons. Hedges' $g$ was used as the standardized effect size, with positive values indicating lower processing time for the parallel configuration. The tests use the run-level averages exported to four decimal places from the final experiment batch.
+
+The small number of repetitions means that inferential results should be treated as exploratory and interpreted cautiously. The compact data used for this analysis contains one mean per repetition; it does not retain the individual message-level timings.
+
+\section{Results}\label{sec:results}
+The sequential baseline had a mean server-side processing time of 20.868~ms (standard deviation 0.622~ms across five repetition-level means). Table~\ref{tab:results} reports the parallel configurations. At $P=0.90$ and $T=8$, the mean was 5.336~ms, the fastest measured configuration. Its speedup was 3.91\texttimes{} and its efficiency was 48.88\%.
+
+\begin{table*}[t]
+\caption{Mean server-side processing time, speedup, and efficiency for each parallel configuration. Standard deviation is calculated across five repetition-level means. The sequential baseline was 20.868~ms.}
+\label{tab:results}
+\centering
+\small
+\begin{tabular}{ccrrrr}
+\toprule
+$P$ & $T$ & Mean (ms) & SD (ms) & Speedup & Efficiency (\%)\\
+\midrule
+0.25 & 1 & 20.393 & 0.148 & 1.023 & 102.33\\
+0.25 & 2 & 19.127 & 1.772 & 1.091 & 54.55\\
+0.25 & 4 & 17.029 & 0.587 & 1.225 & 30.64\\
+0.25 & 8 & 17.373 & 0.979 & 1.201 & 15.01\\
+0.50 & 1 & 21.065 & 0.651 & 0.991 & 99.06\\
+0.50 & 2 & 16.058 & 0.196 & 1.300 & 64.98\\
+0.50 & 4 & 13.823 & 0.548 & 1.510 & 37.74\\
+0.50 & 8 & 12.530 & 0.452 & 1.665 & 20.82\\
+0.75 & 1 & 21.905 & 2.110 & 0.953 & 95.27\\
+0.75 & 2 & 13.937 & 1.209 & 1.497 & 74.86\\
+0.75 & 4 & 9.350 & 0.100 & 2.232 & 55.80\\
+0.75 & 8 & 8.105 & 0.285 & 2.575 & 32.18\\
+0.90 & 1 & 22.017 & 1.317 & 0.948 & 94.78\\
+0.90 & 2 & 11.868 & 0.306 & 1.758 & 87.92\\
+0.90 & 4 & 7.410 & 0.227 & 2.816 & 70.40\\
+0.90 & 8 & 5.336 & 0.145 & 3.911 & 48.88\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Figure~\ref{fig:time} shows that processing time generally decreases as $P$ increases and more threads are made available. This pattern is strongest for $P=0.75$ and $P=0.90$. In contrast, the $P=0.25$ configuration improves from one to four threads but becomes slightly slower at eight threads (17.373~ms compared with 17.029~ms). At $T=1$, the parallel implementation is not consistently faster than the sequential baseline: for $P=0.50$, $0.75$, and $0.90$, its mean is slightly higher.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/processing_time.png}
+  \Description{Line chart of mean processing time against thread count for four parallelizable-work fractions, with error bars and a sequential baseline.}
+  \caption{Mean processing time by $P$ and $T$. Error bars show one sample standard deviation across five repetition-level means.}
+  \label{fig:time}
+\end{figure}
+
+Figure~\ref{fig:speedup} compares the measured speedups with representative ideal values from Amdahl's law. At $P=0.25$ and $T=8$, the measured speedup is 1.201, close to the ideal estimate of 1.231. At $P=0.90$ and $T=8$, the measured speedup is 3.911, below the ideal estimate of 4.706. The difference at high $P$ indicates that the real implementation and hardware do not achieve the idealized execution assumed by the model.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/speedup.png}
+  \Description{Line chart of measured speedup against parallelizable-work fraction for one, two, four, and eight threads, with ideal Amdahl estimates for four and eight threads.}
+  \caption{Measured speedup for each thread limit and ideal Amdahl estimates for four and eight threads.}
+  \label{fig:speedup}
+\end{figure}
+
+\subsection{Statistical comparison with the sequential baseline}
+The Welch tests found no statistically significant improvement after Holm correction for the one-thread configurations, or for $P=0.25$ with two threads. The other configurations were significantly faster than the baseline at the adjusted 0.05 level. For example, the adjusted $p$-value was $7.63\times10^{-5}$ for $P=0.25,T=4$ and $2.15\times10^{-6}$ for $P=0.90,T=8$. The corresponding Hedges' $g$ estimates were 5.73 and 31.05, respectively. These very large standardized effects reflect the small within-configuration variation in the recorded repetition means and the large difference in group means; they should not be treated as precise population effect estimates given only five repetitions.
+
+\begin{table}[t]
+\caption{Selected Welch-test comparisons with the sequential baseline. $p_{H}$ is the Holm-adjusted two-sided $p$-value; $g$ is Hedges' effect size. Tests use five run-level mean times per configuration, each averaged over ten measured messages.}
+\label{tab:tests}
+\centering
+\small
+\begin{tabular}{ccrr}
+\toprule
+$P$ & $T$ & $p_H$ & Hedges' $g$\\
+\midrule
+0.25 & 1 & 0.523 & 0.95\\
+0.25 & 2 & 0.466 & 1.18\\
+0.25 & 4 & $7.6\times10^{-5}$ & 5.73\\
+0.25 & 8 & 0.00185 & 3.85\\
+0.50 & 1 & 0.686 & $-0.28$\\
+0.50 & 2 & 0.000169 & 9.42\\
+0.75 & 1 & 0.686 & $-0.60$\\
+0.75 & 4 & $1.2\times10^{-5}$ & 23.35\\
+0.90 & 1 & 0.523 & $-1.01$\\
+0.90 & 8 & $2.2\times10^{-6}$ & 31.06\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Analysis and Discussion}\label{sec:discussion}
+The results support the hypothesis that a larger parallelizable fraction makes additional threads more useful. At $P=0.90$, increasing the thread limit from one to eight reduced the mean processing time from 22.017~ms to 5.336~ms. At $P=0.25$, the reduction was much smaller: from 20.393~ms at one thread to 17.029~ms at four threads, followed by a small regression at eight threads. The high sequential fraction limits the maximum possible speedup, while the overhead of parallel execution becomes more visible when the parallelizable component is relatively small.
+
+The one-thread results are also informative. The parallel method can be slower than the sequential method even when both process the same total workload. A thread-parallel loop still incurs runtime and scheduling work, and that work cannot be fully amortized when the available parallel portion is limited. This behavior is consistent with the TPL documentation's warning that parallel loops are not automatically faster for every workload~\cite{microsoftPitfalls,microsoftSmallLoops}.
+
+For higher values of $P$, speedup continues to improve as the thread limit increases. However, the measured values remain below the ideal Amdahl estimates at $P=0.90$. Amdahl's law describes an idealized model and does not include the full cost of partitioning work, scheduling tasks, runtime overhead, memory effects, or the operating system. Further, the laptop has four physical cores and eight hardware threads. The $T=8$ configuration therefore uses the full set of reported hardware threads, but it does not provide eight independent physical cores. The result should not be interpreted as evidence that eight software threads always provide the best choice on other systems.
+
+Efficiency decreases as $T$ increases in low-$P$ configurations because the additional threads do not produce proportional speedup. At $P=0.90$, eight threads achieve a higher speedup but still only 48.88\% efficiency. This shows why speedup and efficiency should be considered together. The 102.33\% efficiency reported for $P=0.25,T=1$ is a measurement artifact relative to the baseline rather than evidence of superlinear parallelism: at one thread the measured mean is only 0.475~ms lower than the baseline, a difference that should be interpreted in light of measurement noise and the fact that the two implementations have different execution paths.
+
+The experiment answers RQ1 by showing a consistent increase in speedup as the parallelizable-work fraction rises, particularly for larger thread counts. It answers RQ2 by showing that thread count helps most when enough work is parallelizable; one thread may provide no improvement, and increasing from four to eight threads can be counterproductive at low $P$. The experiment does not answer how request throughput or end-to-end latency change under simultaneous client load because the formal measurement clients send requests sequentially.
+
+\section{Threats to Validity}\label{sec:validity}
+\textbf{Small sample size.} Each configuration has five repetition-level measurements. This is sufficient to describe the observed pattern but provides limited information about variation across independent runs. The inferential tests are exploratory because each configuration has only five repetition-level observations. The compact dataset contains per-repetition averages rather than the individual message timings, so within-repetition variation cannot be reanalysed independently.
+
+\textbf{Single-machine environment.} All measurements come from one laptop. Processor frequency scaling, thermal conditions, background processes, Docker resource scheduling, and other environmental factors may affect timings. The precise OS build, runtime patch, Docker version, and container resource limits were not preserved in the available run summary.
+
+\textbf{Measurement scope.} The timer captures server-side processing time, not end-to-end latency or network round-trip time. No CPU or memory utilization was recorded. The experiment therefore cannot support claims about overall system responsiveness, resource efficiency, or throughput under client contention.
+
+\textbf{Workload realism.} The computation is deterministic and CPU-bound. It is useful for controlling the parallelizable fraction, but it does not reproduce the mix of I/O, synchronization, storage, and application logic found in a production messaging backend. The three-client Docker check verifies basic integration only and is not a controlled concurrency experiment.
+
+\textbf{Implementation dependence.} The results depend on the .NET runtime, TPL scheduling, the implementation of the synthetic work, and the selected thread limits. Different task granularities, runtimes, processors, or workloads may produce different results.
+
+\section{Conclusion and Future Work}\label{sec:conclusion}
+This paper examined the effect of the parallelizable-work fraction and maximum thread count on processing time in a simplified chat-style backend. Under a fixed workload of 50,000 work units, the measured benefit of parallel execution increased as the parallelizable fraction increased. The fastest tested configuration, $P=0.90$ and $T=8$, achieved a mean processing time of 5.336~ms and a 3.91\texttimes{} speedup over the 20.868~ms sequential baseline. At low parallelizable fractions, increasing the thread count produced smaller gains and could eventually increase processing time.
+
+The results answer both research questions: parallelizable work fraction is a major determinant of achievable speedup, and the best thread count depends on that fraction and the platform's available execution resources. The findings support the conclusion that parallelism should be selected according to workload structure rather than thread count alone. They do not establish performance under simultaneous client load or predict the behavior of a production messaging service.
+
+Future work should increase the number of independent repetitions and record the precise software and container environment. The experiment should also be extended with controlled concurrent-client levels, end-to-end latency and throughput measurements, and CPU and memory monitoring. Repeating the benchmark on machines with different core counts and testing several work granularities would help determine how broadly the observed patterns apply.
+
+\section*{Use of AI Tools}
+ChatGPT was used as a supporting tool during the preparation of this report, mainly to help improve the wording, organize some sections, and review the presentation of the results. The implementation, experiments, data collection, and analysis were carried out by me.
+
+{\footnotesize
+\begin{thebibliography}{7}
+
+\bibitem{amdahl1967validity}
+Gene M. Amdahl. 1967. Validity of the Single Processor Approach to Achieving Large Scale Computing Capabilities. In \textit{Proceedings of the April 18--20, 1967, Spring Joint Computer Conference (AFIPS '67)}. ACM, 483--485. \url{https://doi.org/10.1145/1465482.1465560}.
+
+\bibitem{gustafson1988reevaluating}
+John L. Gustafson. 1988. Reevaluating Amdahl's Law. \textit{Communications of the ACM} 31, 5 (1988), 532--533. \url{https://doi.org/10.1145/42411.42415}.
+
+\bibitem{hill2008amdahl}
+Mark D. Hill and Michael R. Marty. 2008. Amdahl's Law in the Multicore Era. \textit{Computer} 41, 7 (2008), 33--38. \url{https://doi.org/10.1109/MC.2008.209}.
+
+\bibitem{mccool2012structured}
+Michael McCool, James Reinders, and Arch Robison. 2012. \textit{Structured Parallel Programming: Patterns for Efficient Computation}. Morgan Kaufmann.
+
+\bibitem{microsoftTPL}
+Microsoft. Task Parallel Library (TPL). Microsoft Learn. Retrieved December 8, 2026 from \url{https://learn.microsoft.com/en-us/dotnet/standard/parallel-programming/task-parallel-library-tpl}.
+
+\bibitem{microsoftPitfalls}
+Microsoft. Potential Pitfalls in Data and Task Parallelism. Microsoft Learn. Retrieved December 8, 2026 from \url{https://learn.microsoft.com/en-us/dotnet/standard/parallel-programming/potential-pitfalls-in-data-and-task-parallelism}.
+
+\bibitem{microsoftSmallLoops}
+Microsoft. How to: Speed Up Small Loop Bodies. Microsoft Learn. Retrieved December 8, 2026 from \url{https://learn.microsoft.com/en-us/dotnet/standard/parallel-programming/how-to-speed-up-small-loop-bodies}.
+
+
+\end{thebibliography}
+}
+
+\end{document}
